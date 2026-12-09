@@ -151,6 +151,40 @@ class MainActivity : AppCompatActivity() {
         openDrawerCallback?.invoke()
     }
 
+    private fun redirectToLogin(reasonMessage: String? = null) {
+        if (isFinishing || isDestroyed) return
+        if (!reasonMessage.isNullOrBlank()) {
+            android.widget.Toast.makeText(this, reasonMessage, android.widget.Toast.LENGTH_LONG).show()
+        }
+        val intent = Intent(this, LoginActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+        startActivity(intent)
+        finish()
+    }
+
+    private fun verifyStartupSession() {
+        lifecycleScope.launch {
+            val hasCredentials = authCatalogRepository.isUserLoggedIn()
+            val hasCatalog = authCatalogRepository.hasLocalCatalog()
+            if (!hasCredentials || !hasCatalog) {
+                authCatalogRepository.logout()
+                redirectToLogin(
+                    if (hasCredentials && !hasCatalog) "No se encontró el catálogo local. Por favor, inicia sesión nuevamente." else null
+                )
+                return@launch
+            }
+
+            when (val verification = authCatalogRepository.verifyAccountSession()) {
+                is AuthCatalogRepository.SessionVerificationResult.Invalid -> {
+                    authCatalogRepository.logout()
+                    redirectToLogin("Tu sesión ya no es válida (Error ${verification.statusCode}). Por favor, inicia sesión de nuevo.")
+                }
+                else -> Unit
+            }
+        }
+    }
+
     private val miniPlayerUpdateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -187,6 +221,8 @@ class MainActivity : AppCompatActivity() {
         setTheme(R.style.Theme_Audiocinemateca)
         super.onCreate(null)
         supportActionBar?.hide()
+
+        verifyStartupSession()
 
         val hideHomeFeed = sharedPreferencesManager.getBoolean("hide_home_feed", false)
         isHomeVisibleState.value = !hideHomeFeed

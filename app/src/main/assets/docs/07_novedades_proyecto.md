@@ -1,6 +1,6 @@
-# Novedades de esta versión (3.4.0-beta.2)
+# Novedades de esta versión (3.4.0-beta.3)
 
-¡Bienvenido al registro completo de novedades de **Audiocinemateca 3.4.0 Beta 2**! Esta actualización corrige el manejo de campos nulos al descargar o guardar el catálogo en SQLite (`partes`, `temporadas`, `enlace` y metadatos opcionales) e incluye todas las mejoras de la gran serie 3.4.0:
+¡Bienvenido al registro completo de novedades de **Audiocinemateca 3.4.0 Beta 3**! Esta actualización blinda el inicio de sesión y la descarga del catálogo (corrigiendo problemas de autenticación UTF-8, dobles peticiones, manejo de errores 401/403, prevención de doble toque, verificación real de sesión al iniciar en la pantalla principal y estado **"Sin catálogo descargado"** en Cuenta), e incluye todas las mejoras de la gran serie 3.4.0:
 
 ---
 

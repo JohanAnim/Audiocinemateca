@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 
 sealed class LoginErrorEvent {
     object InvalidCredentials : LoginErrorEvent()
+    object Forbidden : LoginErrorEvent()
     object ServerError : LoginErrorEvent()
     object MissingUsername : LoginErrorEvent()
     object MissingPassword : LoginErrorEvent()
@@ -56,6 +57,9 @@ class LoginViewModel @Inject constructor(
     private val _isUserLoggedIn = MutableStateFlow<Boolean>(false)
     val isUserLoggedIn: StateFlow<Boolean> = _isUserLoggedIn
 
+    private val _isLoggingIn = MutableStateFlow<Boolean>(false)
+    val isLoggingIn: StateFlow<Boolean> = _isLoggingIn
+
     private val _showErrorAlert = MutableSharedFlow<LoginErrorEvent>()
     val showErrorAlert: SharedFlow<LoginErrorEvent> = _showErrorAlert
 
@@ -73,6 +77,9 @@ class LoginViewModel @Inject constructor(
                 _catalogDownloadState.value = it
                 if (it is AuthCatalogRepository.LoadCatalogResultWithProgress.Success) {
                     voicePlayer.playVoiceAsset("sonidos/voces/voz_descarga_lista.mp3")
+                } else if (it is AuthCatalogRepository.LoadCatalogResultWithProgress.Error) {
+                    _loginSuccess.value = false
+                    _isUserLoggedIn.value = loginUseCase.isUserLoggedIn()
                 }
             }
         }
@@ -97,15 +104,18 @@ class LoginViewModel @Inject constructor(
     }
 
     fun onLoginClick() {
+        if (_isLoggingIn.value) return
         viewModelScope.launch {
             _errorMessage.value = null
+            _loginSuccess.value = false
             checkBanStatus()
 
             if (loginUseCase.isBanned()) {
                 return@launch
             }
 
-            if (_username.value.trim().isEmpty()) {
+            val trimmedUsername = _username.value.trim()
+            if (trimmedUsername.isEmpty()) {
                 _showErrorAlert.emit(LoginErrorEvent.MissingUsername)
                 return@launch
             }
@@ -115,24 +125,35 @@ class LoginViewModel @Inject constructor(
                 return@launch
             }
 
-            when (val result = loginUseCase.execute(_username.value, _password.value)) {
-                is LoginResult.Success -> {
-                    _loginSuccess.value = true
-                    _isUserLoggedIn.value = true
-                    _banMessage.value = null
-                }
-                is LoginResult.Error -> {
-                    checkBanStatus()
-                    when (result.statusCode) {
-                        401, 403 -> _showErrorAlert.emit(LoginErrorEvent.InvalidCredentials)
-                        in 500..599 -> _showErrorAlert.emit(LoginErrorEvent.ServerError)
-                        else -> _showErrorAlert.emit(LoginErrorEvent.Unknown(result.message))
+            _isLoggingIn.value = true
+            try {
+                when (val result = loginUseCase.execute(trimmedUsername, _password.value)) {
+                    is LoginResult.Success -> {
+                        _loginSuccess.value = true
+                        _isUserLoggedIn.value = true
+                        _banMessage.value = null
+                    }
+                    is LoginResult.Error -> {
+                        checkBanStatus()
+                        when (result.statusCode) {
+                            401 -> _showErrorAlert.emit(LoginErrorEvent.InvalidCredentials)
+                            403 -> _showErrorAlert.emit(LoginErrorEvent.Forbidden)
+                            in 500..599 -> _showErrorAlert.emit(LoginErrorEvent.ServerError)
+                            else -> _showErrorAlert.emit(
+                                LoginErrorEvent.Unknown(
+                                    if (result.statusCode != null) "${result.message} (Estado: ${result.statusCode})"
+                                    else result.message
+                                )
+                            )
+                        }
+                    }
+                    is LoginResult.Banned -> {
+                        _errorMessage.value = "Demasiados intentos fallidos. Intente de nuevo más tarde."
+                        checkBanStatus()
                     }
                 }
-                is LoginResult.Banned -> {
-                    _errorMessage.value = "Demasiados intentos fallidos. Intente de nuevo más tarde."
-                    checkBanStatus()
-                }
+            } finally {
+                _isLoggingIn.value = false
             }
         }
     }

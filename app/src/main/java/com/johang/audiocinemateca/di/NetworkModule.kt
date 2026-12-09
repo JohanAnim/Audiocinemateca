@@ -40,6 +40,18 @@ object NetworkModule {
         return OfflineModeInterceptor(sharedPreferencesManager)
     }
 
+    private fun userAgentInterceptor(): okhttp3.Interceptor = okhttp3.Interceptor { chain ->
+        val original = chain.request()
+        val request = if (original.header("User-Agent") == null) {
+            original.newBuilder()
+                .header("User-Agent", "Audiocinemateca-Android/3.4")
+                .build()
+        } else {
+            original
+        }
+        chain.proceed(request)
+    }
+
     @Provides
     @Singleton
     @Named("AudiocinematecaClient")
@@ -48,6 +60,7 @@ object NetworkModule {
         authInterceptor: com.johang.audiocinemateca.data.remote.interceptor.AuthInterceptor
     ): OkHttpClient {
         return OkHttpClient.Builder()
+            .addInterceptor(userAgentInterceptor())
             .addInterceptor(GzipInterceptor())
             .addInterceptor(offlineModeInterceptor)
             .addInterceptor(authInterceptor)
@@ -84,6 +97,7 @@ object NetworkModule {
     ): OkHttpClient {
         return OkHttpClient.Builder()
             .connectionPool(okhttp3.ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .addInterceptor(userAgentInterceptor())
             .addInterceptor(authInterceptor)
             .addInterceptor(offlineModeInterceptor)
             .connectTimeout(30, TimeUnit.SECONDS)

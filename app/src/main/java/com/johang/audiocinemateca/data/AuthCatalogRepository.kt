@@ -45,9 +45,11 @@ class AuthCatalogRepository @Inject constructor(
 
     private var failedAttempts: Int
     private var banEndTime: Long?
+    private var lastLoginVersionDate: Date? = null
+    private var lastLoginVersionFetchedAtMs: Long = 0L
 
     init {
-        failedAttempts = prefs.getString(FAILED_ATTEMPTS_KEY, "0")?.toIntOrNull() ?: 0
+        failedAttempts = readFailedAttempts()
         banEndTime = if (prefs.contains(BAN_END_TIME_KEY)) prefs.getLong(BAN_END_TIME_KEY, 0L) else null
         checkBanStatusOnLoad()
     }
@@ -55,8 +57,16 @@ class AuthCatalogRepository @Inject constructor(
     fun getStoredUsername(): String? = prefs.getString(storedUsernameKey, null)
     fun getStoredPassword(): String? = prefs.getString(storedPasswordKey, null)
 
+    private fun readFailedAttempts(): Int {
+        return try {
+            prefs.getInt(FAILED_ATTEMPTS_KEY, 0)
+        } catch (_: ClassCastException) {
+            prefs.getString(FAILED_ATTEMPTS_KEY, "0")?.toIntOrNull() ?: 0
+        }
+    }
+
     private fun loadBanState() {
-        failedAttempts = prefs.getString(FAILED_ATTEMPTS_KEY, "0")?.toIntOrNull() ?: 0
+        failedAttempts = readFailedAttempts()
         banEndTime = if (prefs.contains(BAN_END_TIME_KEY)) prefs.getLong(BAN_END_TIME_KEY, 0L) else null
     }
 
@@ -129,6 +139,8 @@ class AuthCatalogRepository @Inject constructor(
     }
 
     fun logout() {
+        lastLoginVersionDate = null
+        lastLoginVersionFetchedAtMs = 0L
         prefs.edit().remove(storedUsernameKey).remove(storedPasswordKey).apply()
     }
 
@@ -140,6 +152,37 @@ class AuthCatalogRepository @Inject constructor(
 
     override suspend fun isUserLoggedIn(): Boolean = withContext(Dispatchers.IO) {
         return@withContext getStoredUsername() != null && getStoredPassword() != null
+    }
+
+    suspend fun hasLocalCatalog(): Boolean = catalogRepository.hasCatalog()
+
+    sealed class SessionVerificationResult {
+        object Valid : SessionVerificationResult()
+        data class Invalid(val statusCode: Int) : SessionVerificationResult()
+        object NetworkError : SessionVerificationResult()
+    }
+
+    suspend fun verifyAccountSession(): SessionVerificationResult = withContext(Dispatchers.IO) {
+        val username = getStoredUsername()
+        val password = getStoredPassword()
+        if (username.isNullOrBlank() || password.isNullOrBlank()) {
+            return@withContext SessionVerificationResult.Invalid(401)
+        }
+        if (prefs.getBoolean("offline_mode", false)) {
+            return@withContext SessionVerificationResult.Valid
+        }
+        val authString = "Basic " + Base64.encodeToString("${username}:${password}".toByteArray(), Base64.NO_WRAP)
+        try {
+            val response = authService.getVersion(authString)
+            when {
+                response.isSuccessful && response.body() != null -> SessionVerificationResult.Valid
+                response.code() == 401 || response.code() == 403 -> SessionVerificationResult.Invalid(response.code())
+                else -> SessionVerificationResult.NetworkError
+            }
+        } catch (e: Exception) {
+            Log.w("AuthCatalogRepository", "verifyAccountSession network error: ${e.message}")
+            SessionVerificationResult.NetworkError
+        }
     }
 
     override suspend fun login(username: String, password: String): LoginResult = withContext(Dispatchers.IO) {
@@ -172,6 +215,9 @@ class AuthCatalogRepository @Inject constructor(
                     .putString(storedPasswordKey, password)
                     .apply()
 
+                lastLoginVersionDate = versionResponseToDate(newVersionData)
+                lastLoginVersionFetchedAtMs = System.currentTimeMillis()
+
                 com.johang.audiocinemateca.domain.model.LoginResult.Success(updateRequired = updateRequired)
             } else {
                 Log.w("AuthCatalogRepository", "La respuesta no fue exitosa o no contenía cuerpo. Estado: ${response.code()}")
@@ -201,15 +247,7 @@ class AuthCatalogRepository @Inject constructor(
                     Log.w("AuthCatalogRepository", "loadVersion: No se encontró un objeto JSON válido en la respuesta.")
                     return@withContext null
                 }
-                java.util.Calendar.getInstance().apply {
-                    set(java.util.Calendar.YEAR, versionData.year)
-                    set(java.util.Calendar.MONTH, versionData.mon - 1) // Month is 0-indexed
-                    set(java.util.Calendar.DAY_OF_MONTH, versionData.mday)
-                    set(java.util.Calendar.HOUR_OF_DAY, versionData.hours)
-                    set(java.util.Calendar.MINUTE, versionData.minutes)
-                    set(java.util.Calendar.SECOND, versionData.seconds)
-                    set(java.util.Calendar.MILLISECOND, 0)
-                }.time
+                versionResponseToDate(versionData)
             } else {
                 null
             }
@@ -219,9 +257,30 @@ class AuthCatalogRepository @Inject constructor(
         }
     }
 
+    private fun versionResponseToDate(versionData: VersionResponse): Date {
+        return java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.YEAR, versionData.year)
+            set(java.util.Calendar.MONTH, versionData.mon - 1) // Month is 0-indexed
+            set(java.util.Calendar.DAY_OF_MONTH, versionData.mday)
+            set(java.util.Calendar.HOUR_OF_DAY, versionData.hours)
+            set(java.util.Calendar.MINUTE, versionData.minutes)
+            set(java.util.Calendar.SECOND, versionData.seconds)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.time
+    }
+
     suspend fun loadCatalog(): Flow<LoadCatalogResultWithProgress> = channelFlow {
-        val serverCatalogDate = loadVersion()
+        val recentLoginVersion = lastLoginVersionDate?.takeIf {
+            System.currentTimeMillis() - lastLoginVersionFetchedAtMs < 30_000L
+        }
+        lastLoginVersionDate = null
+        lastLoginVersionFetchedAtMs = 0L
+
+        val serverCatalogDate = recentLoginVersion ?: loadVersion()
         if (serverCatalogDate == null) {
+            if (!catalogRepository.hasCatalog()) {
+                logout()
+            }
             send(LoadCatalogResultWithProgress.Error("No se pudo obtener la versión del catálogo del servidor."))
             return@channelFlow
         }
@@ -302,10 +361,21 @@ class AuthCatalogRepository @Inject constructor(
                 send(LoadCatalogResultWithProgress.Success(catalogResponse))
             } else {
                 Log.e("AuthCatalogRepository", "Cuerpo de respuesta nulo para el catálogo. Estado: ${response.code()}")
-                send(LoadCatalogResultWithProgress.Error("Respuesta inválida o cuerpo vacío para el catálogo. Estado: ${response.code()}"))
+                if (!catalogRepository.hasCatalog()) {
+                    logout()
+                }
+                send(
+                    LoadCatalogResultWithProgress.Error(
+                        message = "Respuesta inválida o cuerpo vacío para el catálogo. Estado: ${response.code()}",
+                        statusCode = response.code()
+                    )
+                )
             }
         } catch (e: Exception) {
             Log.e("AuthCatalogRepository", "Error al descargar el catálogo: ${e.message}", e)
+            if (!catalogRepository.hasCatalog()) {
+                logout()
+            }
             val errorMessage = "Error al descargar o procesar el catálogo: ${e.message}"
             send(LoadCatalogResultWithProgress.Error(errorMessage))
         } finally {
@@ -340,6 +410,6 @@ class AuthCatalogRepository @Inject constructor(
         data class Progress(val percent: Int) : LoadCatalogResultWithProgress()
         data class Success(val catalog: com.johang.audiocinemateca.data.model.CatalogResponse) : LoadCatalogResultWithProgress()
         data class UpdateAvailable(val serverVersion: Date, val localVersion: Date) : LoadCatalogResultWithProgress()
-        data class Error(val message: String) : LoadCatalogResultWithProgress()
+        data class Error(val message: String, val statusCode: Int? = null) : LoadCatalogResultWithProgress()
     }
 }

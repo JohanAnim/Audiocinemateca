@@ -3,6 +3,26 @@
 Todos los cambios notables de **Audiocinemateca** se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [Semantic Versioning](https://semver.org/).
 
+## [3.4.0-beta.3]
+
+¡Hola a todos! Aquí tienen la **Beta 3 de Audiocinemateca 3.4.0 (`3.4.0-beta.3`)**, enfocada en blindar el inicio de sesión y la descarga inicial del catálogo tras los reportes recibidos en `beta.2`.
+
+### 🛠️ Correcciones y mejoras en esta Beta 3
+* **Inicio de sesión y descarga del catálogo más estables (Error 403):**
+  * Eliminamos la doble petición consecutiva a `version.json.gz` justo después de iniciar sesión, reduciendo bloqueos temporales por parte del servidor.
+  * Añadimos un `User-Agent` propio de la aplicación (`Audiocinemateca-Android/3.4`) en las peticiones de red.
+  * Corregimos el interceptor de autenticación (`AuthInterceptor`) para codificar credenciales en **UTF-8** y respetar las credenciales nuevas durante un reintento de login sin sobrescribirlas con datos anteriores.
+  * Evitamos que una descarga inicial fallida deje la sesión iniciada a medias sin catálogo; ahora se limpia el estado automáticamente si falla la primera descarga.
+  * **Verificación real de sesión al iniciar:** Al entrar en la pantalla principal, la app comprueba que existan credenciales válidas, catálogo local y validez real de la cuenta frente al servidor; si la sesión es inválida (401/403) o falta el catálogo, redirige automáticamente al inicio de sesión (respetando el modo sin conexión).
+* **Mensajes de error claros y prevención de doble toque:**
+  * Separamos el error **401** (usuario o contraseña incorrectos) del **403** (*Acceso denegado (Error 403)*) para que el usuario siempre sepa qué ocurrió exactamente y vea el código de estado.
+  * Agregamos un indicador de carga en el botón **Iniciar Sesión** para evitar toques repetidos mientras el servidor responde.
+* **Versión del catálogo en Cuenta:** Cuando aún no hay un catálogo descargado, ahora se muestra **"Sin catálogo descargado"** en lugar de textos genéricos, y se informa correctamente si ocurre un error 403 al comprobar actualizaciones.
+
+---
+
+> Incluye todas las mejoras de **Jetpack Compose**, **Aura 2.0**, el **nuevo logotipo**, el **menú lateral animado**, el **actualizador integrado** y el **arranque optimizado** de la serie `3.4.0`.
+
 ## [3.4.0-beta.2]
 
 ¡Hola a todos! Aquí tienen la **Beta 2 de Audiocinemateca 3.4.0 (`3.4.0-beta.2`)**, una actualización rápida pero clave basada en los primeros reportes de la comunidad, además de permitirles probar el nuevo **actualizador e instalador integrado** directamente desde `3.4.0-beta.1`.

@@ -69,14 +69,18 @@ fun AccountScreen(
 
     val isAdmin = firebaseAuth.currentUser?.email?.lowercase() == "gutierrezjohanantonio@gmail.com"
 
+    val formatCatalogVersion: (java.util.Date?) -> String = { date ->
+        date?.let {
+            android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", it).toString()
+        } ?: "Sin catálogo descargado"
+    }
+
     LaunchedEffect(Unit) {
         val storedUsername = authCatalogRepository.getStoredUsername()
         username = storedUsername ?: "Invitado"
         
         val catalogVersion = authCatalogRepository.getCatalogVersion()
-        catalogVersionText = catalogVersion?.let { 
-            android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", it).toString() 
-        } ?: "N/A"
+        catalogVersionText = formatCatalogVersion(catalogVersion)
         
         try {
             appVersion = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "3.0.0"
@@ -377,7 +381,7 @@ fun AccountScreen(
                                                 showCatalogProgressDialog = false
                                                 Toast.makeText(context, "Catálogo actualizado", Toast.LENGTH_SHORT).show()
                                                 val newVer = authCatalogRepository.getCatalogVersion()
-                                                catalogVersionText = newVer?.let { android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", it).toString() } ?: "N/A"
+                                                catalogVersionText = formatCatalogVersion(newVer)
                                             } else if (res is AuthCatalogRepository.LoadCatalogResultWithProgress.Error) {
                                                 showCatalogProgressDialog = false
                                                 Toast.makeText(context, "Error: ${res.message}", Toast.LENGTH_LONG).show()
@@ -404,12 +408,13 @@ fun AccountScreen(
 
                                 when (res) {
                                     is AuthCatalogRepository.LoadCatalogResultWithProgress.Success -> {
-                                        val verStr = authCatalogRepository.getCatalogVersion()?.let {
-                                            android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", it).toString()
-                                        } ?: catalogVersionText
+                                        val newVer = authCatalogRepository.getCatalogVersion()
+                                        val verStr = formatCatalogVersion(newVer)
+                                        catalogVersionText = verStr
+                                        val versionDetail = if (newVer != null) " (versión del $verStr)" else ""
                                         activeDialog = AccountDialogSpec(
                                             title = "Catálogo Actualizado",
-                                            message = "El catálogo de Audiocinemateca ya se encuentra completamente actualizado a la última versión disponible (versión del $verStr). No hay títulos nuevos por descargar en este momento.",
+                                            message = "El catálogo de Audiocinemateca ya se encuentra completamente actualizado a la última versión disponible$versionDetail. No hay títulos nuevos por descargar en este momento.",
                                             confirmText = "Entendido"
                                         )
                                     }
@@ -430,7 +435,7 @@ fun AccountScreen(
                                                             showCatalogProgressDialog = false
                                                             Toast.makeText(context, "¡Catálogo actualizado con éxito!", Toast.LENGTH_SHORT).show()
                                                             val newVer = authCatalogRepository.getCatalogVersion()
-                                                            catalogVersionText = newVer?.let { android.text.format.DateFormat.format("dd/MM/yyyy HH:mm", it).toString() } ?: "N/A"
+                                                            catalogVersionText = formatCatalogVersion(newVer)
                                                         } else if (dRes is AuthCatalogRepository.LoadCatalogResultWithProgress.Error) {
                                                             showCatalogProgressDialog = false
                                                             Toast.makeText(context, "Error: ${dRes.message}", Toast.LENGTH_LONG).show()
@@ -442,7 +447,7 @@ fun AccountScreen(
                                     }
                                     is AuthCatalogRepository.LoadCatalogResultWithProgress.Error -> {
                                         activeDialog = AccountDialogSpec(
-                                            title = "Sin Conexión o Error",
+                                            title = if (res.statusCode == 403) "Acceso denegado (Error 403)" else "Sin Conexión o Error",
                                             message = "No se pudo comprobar la versión del catálogo en el servidor: ${res.message}",
                                             confirmText = "Aceptar"
                                         )

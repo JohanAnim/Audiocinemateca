@@ -56,6 +56,7 @@ fun LoginScreen(
     val loginSuccess by viewModel.loginSuccess.collectAsState()
     val catalogState by viewModel.catalogDownloadState.collectAsState()
     val banMessage by viewModel.banMessage.collectAsState()
+    val isLoggingIn by viewModel.isLoggingIn.collectAsState()
 
     var showPassword by remember { mutableStateOf(false) }
     var showWelcomeDialog by remember { mutableStateOf(false) }
@@ -69,6 +70,7 @@ fun LoginScreen(
         viewModel.showErrorAlert.collect { event ->
             when (event) {
                 is LoginErrorEvent.InvalidCredentials -> errorDialogState = "Fallo en el inicio de sesión" to "Por favor, revise su usuario o contraseña e inténtelo de nuevo."
+                is LoginErrorEvent.Forbidden -> errorDialogState = "Acceso denegado (Error 403)" to "El servidor rechazó la solicitud con código 403. Si acabas de crear tu cuenta, inicia sesión primero en audiocinemateca.com para validarla; de lo contrario, espera unos minutos e inténtalo de nuevo."
                 is LoginErrorEvent.ServerError -> errorDialogState = "Error del Servidor" to "Ocurrió un error en el servidor. Por favor, inténtelo más tarde."
                 is LoginErrorEvent.MissingUsername -> Toast.makeText(context, "Por favor, ingrese su nombre de usuario.", Toast.LENGTH_SHORT).show()
                 is LoginErrorEvent.MissingPassword -> Toast.makeText(context, "Por favor, ingrese su contraseña.", Toast.LENGTH_SHORT).show()
@@ -240,6 +242,7 @@ fun LoginScreen(
             // BOTÓN INICIAR SESIÓN
             Button(
                 onClick = { viewModel.onLoginClick() },
+                enabled = !isLoggingIn,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
@@ -247,7 +250,17 @@ fun LoginScreen(
                     .semantics { role = Role.Button },
                 shape = MaterialTheme.shapes.medium
             ) {
-                Text("Iniciar Sesión", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                if (isLoggingIn) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Iniciando sesión...", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Text("Iniciar Sesión", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
             }
 
             // ENLACE CREALA AQUÍ
@@ -296,7 +309,11 @@ fun LoginScreen(
                 (context as? LoginActivity)?.finish()
             }
             is AuthCatalogRepository.LoadCatalogResultWithProgress.Error -> {
-                errorDialogState = "Error" to "Error al descargar el catálogo: ${state.message}"
+                errorDialogState = if (state.statusCode == 403) {
+                    "Acceso denegado al catálogo (Error 403)" to "No se pudo descargar el catálogo porque el servidor devolvió un error 403. Si el problema persiste, espera unos minutos o verifica tu cuenta en audiocinemateca.com."
+                } else {
+                    "Error" to "Error al descargar el catálogo: ${state.message}"
+                }
             }
             else -> {}
         }
