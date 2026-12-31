@@ -27,7 +27,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Activar con -PoptimizeRelease=true durante la validación de R8.
+            val optimizeRelease = providers.gradleProperty("optimizeRelease").orNull.toBoolean()
+            isMinifyEnabled = optimizeRelease
+            isShrinkResources = optimizeRelease
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -84,7 +87,6 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
     implementation(libs.okhttp)
-    implementation(libs.okhttp.logging.interceptor)
 
     // Gson
     implementation(libs.gson)

@@ -4,7 +4,6 @@ import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.johang.audiocinemateca.data.remote.AuthService
 import com.johang.audiocinemateca.data.remote.GithubApiService
-import com.johang.audiocinemateca.data.remote.ProgressInterceptor
 import com.johang.audiocinemateca.data.remote.interceptor.GzipInterceptor
 import dagger.Module
 import dagger.Provides

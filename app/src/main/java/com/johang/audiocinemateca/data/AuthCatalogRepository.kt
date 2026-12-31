@@ -5,14 +5,12 @@ import android.util.Base64
 import android.util.Log
 import com.google.gson.Gson
 import com.johang.audiocinemateca.data.local.CatalogRepository
-import com.johang.audiocinemateca.data.remote.ApiClient
 import com.johang.audiocinemateca.data.remote.VersionResponse
 import com.johang.audiocinemateca.data.remote.AuthService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.InputStreamReader
@@ -333,13 +331,7 @@ class AuthCatalogRepository @Inject constructor(
             return@channelFlow
         }
 
-        // Lanzar la recolección de progreso en una corrutina separada
-        val progressJob = launch {
-            ApiClient.downloadProgressFlow.collect { progress ->
-                // Escalar el progreso de descarga (0-100) a 0-80%
-                send(LoadCatalogResultWithProgress.Progress((progress * 0.8).toInt()))
-            }
-        }
+        send(LoadCatalogResultWithProgress.Progress(0))
 
         try {
             val response = authService.getCatalog(authString, "identity")
@@ -378,8 +370,6 @@ class AuthCatalogRepository @Inject constructor(
             }
             val errorMessage = "Error al descargar o procesar el catálogo: ${e.message}"
             send(LoadCatalogResultWithProgress.Error(errorMessage))
-        } finally {
-            progressJob.cancel() // Cancelar el job de progreso cuando la descarga termine
         }
     }
 

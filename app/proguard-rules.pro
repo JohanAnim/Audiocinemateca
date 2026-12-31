@@ -1,68 +1,15 @@
-# Add project specific ProGuard rules here.
-# By default, the flags set here are appended to the flags specified in
-# /Users/johan/AppData/Local/Android/sdk/tools/proguard/proguard-android-optimize.txt
-# You can remove the line above and specify your own ProGuard rules here.
+# Gson y Firestore acceden a estos modelos por reflexión. Los nombres también
+# forman parte del formato de los datos guardados en versiones anteriores.
+-keep,allowoptimization class com.johang.audiocinemateca.data.model.** { *; }
+-keep,allowoptimization class com.johang.audiocinemateca.data.remote.model.** { *; }
+-keep,allowoptimization class com.johang.audiocinemateca.data.remote.VersionResponse { *; }
+-keep,allowoptimization class com.johang.audiocinemateca.data.remote.ai.** { *; }
 
-# Keep PlayerViewModel
--keep class com.johang.audiocinemateca.presentation.player.PlayerViewModel { *; }
+# Cachés de recomendaciones y ranking leídas por Gson.
+-keep,allowoptimization class com.johang.audiocinemateca.data.repository.RecommendedItemReference { *; }
+-keep,allowoptimization class com.johang.audiocinemateca.data.repository.RecommendationCachePayload { *; }
+-keep,allowoptimization class com.johang.audiocinemateca.data.repository.Top10ItemReference { *; }
+-keep,allowoptimization class com.johang.audiocinemateca.data.repository.GlobalRankingPayload { *; }
 
-# Keep all views used in layouts
--keep public class * extends android.view.View {
-    public <init>(android.content.Context);
-    public <init>(android.content.Context, android.util.AttributeSet);
-    public <init>(android.content.Context, android.util.AttributeSet, int);
-    public void set*(...);
-}
-
-# Keep custom attributes
--keep class * extends android.view.ViewGroup {
-    <init>(android.content.Context, android.util.AttributeSet);
-}
--keep class * implements android.os.Parcelable {
-  public static final android.os.Parcelable$Creator *;
-}
-
-# Evita que R8 elimine o modifique la clase abstracta o interfaz usada por Gson
--keepclassmembers class V2.f {
-    *;
-}
--keep class V2.f { *; }
-
-# También puedes decirle a Gson que mantenga TODAS las clases que Gson necesita (más general):
--keep class * {
-  @com.google.gson.annotations.SerializedName <fields>;
-}
-
-# Asegura que todas las clases usadas por Gson se conserven (versión completa):
--keepattributes Signature
--keepattributes *Annotation*
--keep class com.google.gson.stream.** { *; }
--keep class com.google.gson.** { *; }
--dontwarn com.google.gson.**
-
-# Retrofit
--keep class retrofit2.** { *; }
--keep interface retrofit2.** { *; }
--dontwarn retrofit2.Platform$Java8
-
-# OkHttp
--keep class okhttp3.** { *; }
--keep interface okhttp3.** { *; }
--dontwarn okhttp3.**
--dontwarn okio.**
-
-# Hilt
--keep class dagger.hilt.android.internal.** { *; }
--keep class * extends dagger.hilt.android.internal.managers.ViewComponentManager$ViewComponentBuilder { *; }
-
-# Coroutines
--keepnames class kotlinx.coroutines.internal.MainDispatcherFactory { *; }
--keepnames class kotlinx.coroutines.flow.** { *; }
-
-# Room
--keep class androidx.room.** { *; }
-
-# Keep data model classes
--keep class com.johang.audiocinemateca.data.model.** { *; }
--keep class com.johang.audiocinemateca.data.remote.model.** { *; }
-
+# El manifiesto de Cast identifica al proveedor por su nombre completo.
+-keep,allowoptimization class com.johang.audiocinemateca.presentation.cast.CastOptionsProvider { public <init>(); }

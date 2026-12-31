@@ -1,0 +1,81 @@
+name: APK de prueba con R8
+
+# Para solicitar la firma, incluye [firmar-r8] en el último commit del push.
+on:
+  push:
+    branches: [optimisaciones]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: contains(github.event.head_commit.message, '[firmar-r8]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configurar Firebase
+        shell: bash
+        env:
+          CONFIG: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          : "${CONFIG:?Falta el secreto GOOGLE_SERVICES_JSON con el JSON original}"
+          umask 077
+          printf '%s' "$CONFIG" > app/google-services.json
+      - name: Compilar y ejecutar pruebas
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          bash gradlew :app:testDebugUnitTest :app:assembleRelease -PoptimizeRelease=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sin-firma-${{ github.run_id }}-${{ github.run_attempt }}
+          path: app/build/outputs/apk/release/Audiocinemateca-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sin-firma-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Firmar y comprobar el certificado de Audiocinemateca
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SIGNING_KEY" | tr -d '[:space:]' | base64 --decode > "$key"
+          unset SIGNING_KEY
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          apk=Audiocinemateca-R8.apk
+          "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEY_STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out "$apk" Audiocinemateca-release-unsigned.apk
+          unset KEY_ALIAS KEY_PASSWORD KEY_STORE_PASSWORD
+          expected=2449c1723f0a5f5543639bd815f1c0a9550d206cb82e4dcaf70a4d60f83d009d
+          actual=$("$signer" verify --print-certs "$apk" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}')
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::El certificado difiere del APK de referencia en app/release."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Audiocinemateca-R8-${{ github.sha }}
+          path: Audiocinemateca-R8.apk
+          if-no-files-found: error
+          retention-days: 7
