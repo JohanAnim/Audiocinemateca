@@ -13,7 +13,7 @@ jobs:
     if: contains(github.event.head_commit.message, '[firmar-r8]')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Configurar Firebase
@@ -25,12 +25,17 @@ jobs:
           : "${CONFIG:?Falta el secreto GOOGLE_SERVICES_JSON con el JSON original}"
           umask 077
           printf '%s' "$CONFIG" > app/google-services.json
+      - name: Preparar Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
       - name: Compilar y ejecutar pruebas
         shell: bash
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
           bash gradlew :app:testDebugUnitTest :app:assembleRelease -PoptimizeRelease=true
       - uses: actions/upload-artifact@v4
         with:
@@ -46,7 +51,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: sin-firma-${{ github.run_id }}-${{ github.run_attempt }}
-      - run: sdkmanager "build-tools;36.0.0"
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "build-tools;36.0.0"
       - name: Firmar y comprobar el certificado de Audiocinemateca
         shell: bash
         env:
